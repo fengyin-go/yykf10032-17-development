@@ -16,8 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/patrol_route.py  路线导入预览/版本/交接/任务详情接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
+│   ├── app/services/route_version.py  点位表解析、D/B 影响分析与版本发布
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
 └── docker-compose.yml
@@ -77,3 +78,39 @@ npm run dev
 - 每个模块在 `backend/app/services/<模块>.py` 中维护领域逻辑。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 巡检路线版本化与班次交接
+
+巡检路线支持点位文件批量导入，先预览、后确认，解决「排班审核中」与「上一班已打印路线
+在外巡检」两个版本并行交接的问题。
+
+### 核心规则
+
+- 班组可检查的点位只取自路线 `versions` 中最近一次**已确认**的版本；
+- 上传点位文件只生成 `import_preview`，**未经确认绝不改变班组可检查点位**；
+- 预览列明新增 D、撤下 B、保留 K；点位号漏填会标出上传表的**原始行号**（表头为第 1 行）；
+- 确认后生成新路线版本；已签到任务的凭据锁定出发版本，新版本不影响原班；
+- 巡检任务提交前核对凭据内全部应查点位，缺查不能提交；
+- 已登记的检查结果保留来源路线、来源版本与来源点位；
+- 路线停用后不能再发新的签到申请、不能再导入点位表，原有签到凭据继续有效，
+  且不会因此产生新的签到任务。
+
+### 专用接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/patrol_route/{id}/import-preview` | 上传点位文件文本，生成导入预览（D/B 影响、漏填行号） |
+| GET | `/api/patrol_route/{id}/import-preview` | 查看待确认预览 |
+| POST | `/api/patrol_route/{id}/confirm-import` | 确认预览，发布新可执行版本（停用路线审批失败） |
+| POST | `/api/patrol_route/{id}/discard-import` | 作废预览，可执行点位不变 |
+| GET | `/api/patrol_route/{id}/versions` | 路线版本历史 |
+| GET | `/api/patrol_route/{id}/handoff` | 班次交接视图：B 归原班、D 归下一班 |
+| GET | `/api/patrol_task/{id}/detail` | 任务详情：凭据、应查/已查/缺查点位、结果来源、交接 |
+| POST | `/api/patrol_task/{id}/points/check` | 现场登记点位检查（点位须在凭据版本内） |
+
+### 验收场景
+
+第一班带 A、B、C 签到 → A 点完成测温 → 排班侧上传 A、C、D 点位表（仅预览）→
+原班仍可测 B、不能测 D，已测 A 带原路线来源 → 确认发布 V2 → 原班凭据不变、
+下一班签到取 V2（可测 D、不再查 B）→ 停用路线后新签到申请审批失败、旧凭据仍可用。
+对应自动化测试见 `backend/tests/test_route_version.py`。

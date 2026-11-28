@@ -29,3 +29,16 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class RouteImportPayload(BaseModel):
+    """点位文件导入：前端读取文件文本后随 JSON 上传，无需 multipart 依赖。"""
+    file_name: str
+    content: str
+
+
+class PointCheckPayload(BaseModel):
+    """现场点位检查登记：点位号必须落在签到凭据锁定的版本内。"""
+    point_code: str
+    result: str = "正常"
+    remark: str | None = None

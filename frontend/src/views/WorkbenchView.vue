@@ -60,6 +60,24 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'patrol_route'"
+              class="link"
+              type="button"
+              :data-testid="`route-versions-${row.id}`"
+              @click="openRoutePanel(row)"
+            >
+              导入与版本
+            </button>
+            <button
+              v-if="meta.key === 'patrol_task'"
+              class="link"
+              type="button"
+              :data-testid="`task-detail-${row.id}`"
+              @click="openTaskPanel(row)"
+            >
+              任务详情
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -85,6 +103,22 @@
         </div>
       </form>
     </div>
+
+    <!-- 巡检路线：点位文件导入预览、版本确认与班次交接 -->
+    <RouteImportPanel
+      v-if="meta.key === 'patrol_route' && activeRouteId !== null"
+      :key="`route-${activeRouteId}`"
+      :route-id="activeRouteId"
+      @changed="reload"
+    />
+
+    <!-- 巡检任务：签到凭据、应查点位核对与来源追溯 -->
+    <TaskDetailPanel
+      v-if="meta.key === 'patrol_task' && activeTaskId !== null"
+      :key="`task-${activeTaskId}`"
+      :task-id="activeTaskId"
+      @changed="reload"
+    />
 
     <!-- 跨模块数据流联动展示 -->
     <details v-if="dataFlows.length" class="data-flow-panel">
@@ -121,6 +155,8 @@ import {
 } from '@/api/backend-service'
 import { MODULES } from '@/data/modules'
 import type { EntryRow } from '@/data/types'
+import RouteImportPanel from '@/views/RouteImportPanel.vue'
+import TaskDetailPanel from '@/views/TaskDetailPanel.vue'
 
 // 跨模块数据流定义
 const DATA_FLOW_DEFS: Record<string, { key: string, name: string, desc: string, source: string, target: string }> = {
@@ -148,6 +184,8 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const activeRouteId = ref<number | null>(null)
+const activeTaskId = ref<number | null>(null)
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -216,6 +254,16 @@ async function runAction(action: string, row: EntryRow) {
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+function openRoutePanel(row: EntryRow) {
+  activeTaskId.value = null
+  activeRouteId.value = Number(row.id)
+}
+
+function openTaskPanel(row: EntryRow) {
+  activeRouteId.value = null
+  activeTaskId.value = Number(row.id)
 }
 
 async function reload() {
